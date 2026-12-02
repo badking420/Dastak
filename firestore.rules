@@ -1,0 +1,902 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL PRIMITIVES & ROLE HELPERS
+    // =========================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email == 'desktopbadking@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isOwner()
+        || (isSignedIn()
+            && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'ACTIVE');
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidListItem(listVal, idx, minLen, maxLen) {
+      return listVal.size() <= idx
+        || (listVal[idx] is string && listVal[idx].size() >= minLen && listVal[idx].size() <= maxLen);
+    }
+
+    function isValidCategoriesList(listVal) {
+      return listVal is list
+        && listVal.size() >= 1
+        && listVal.size() <= 10
+        && isValidListItem(listVal, 0, 1, 80)
+        && isValidListItem(listVal, 1, 1, 80)
+        && isValidListItem(listVal, 2, 1, 80)
+        && isValidListItem(listVal, 3, 1, 80)
+        && isValidListItem(listVal, 4, 1, 80)
+        && isValidListItem(listVal, 5, 1, 80)
+        && isValidListItem(listVal, 6, 1, 80)
+        && isValidListItem(listVal, 7, 1, 80)
+        && isValidListItem(listVal, 8, 1, 80)
+        && isValidListItem(listVal, 9, 1, 80);
+    }
+
+    function isValidWorkingDayItem(listVal, idx) {
+      return listVal.size() <= idx
+        || (listVal[idx] is string
+            && listVal[idx] in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+    }
+
+    function isValidWorkingDaysList(listVal) {
+      return listVal is list
+        && listVal.size() >= 1
+        && listVal.size() <= 7
+        && isValidWorkingDayItem(listVal, 0)
+        && isValidWorkingDayItem(listVal, 1)
+        && isValidWorkingDayItem(listVal, 2)
+        && isValidWorkingDayItem(listVal, 3)
+        && isValidWorkingDayItem(listVal, 4)
+        && isValidWorkingDayItem(listVal, 5)
+        && isValidWorkingDayItem(listVal, 6);
+    }
+
+    function isValidPictureRefItem(listVal, idx) {
+      return listVal.size() <= idx
+        || (listVal[idx] is string
+            && listVal[idx].size() >= 10
+            && listVal[idx].size() <= 250
+            && !listVal[idx].matches('^data:.*')
+            && (
+              listVal[idx].matches('^rtdb:privateBookingImages/[a-zA-Z0-9_\\-]+/items/[0-4]$')
+              || listVal[idx].matches('^https://.*$')
+            ));
+    }
+
+    function isValidPictureRefsList(listVal) {
+      return listVal is list
+        && listVal.size() <= 5
+        && isValidPictureRefItem(listVal, 0)
+        && isValidPictureRefItem(listVal, 1)
+        && isValidPictureRefItem(listVal, 2)
+        && isValidPictureRefItem(listVal, 3)
+        && isValidPictureRefItem(listVal, 4);
+    }
+
+    function isValidAvatarRef(val) {
+      return val is string
+        && val.size() <= 300
+        && !val.matches('^data:.*')
+        && (
+          val == ''
+          || val.matches('^rtdb:publicProviderAvatars/[a-zA-Z0-9_\\-]+$')
+          || val.matches('^https://.*$')
+        );
+    }
+
+    function isActiveUser(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.status == 'ACTIVE';
+    }
+
+    // =========================================================
+    // VALIDATION BLUEPRINTS (Pillar 2: Anti-Update-Gap)
+    // =========================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'role', 'fullName', 'email', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'fullName', 'email', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.role in ['customer', 'provider', 'admin']
+        && isValidString(data.fullName, 2, 100)
+        && isValidString(data.email, 5, 150)
+        && data.status in ['ACTIVE', 'SUSPENDED', 'DEACTIVATED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['userId', 'fullName', 'mobileNumber', 'email', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'mobileNumber', 'email', 'city', 'area', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidString(data.fullName, 2, 100)
+        && isValidString(data.mobileNumber, 10, 20)
+        && isValidString(data.email, 5, 150)
+        && (!('city' in data) || isValidOptionalString(data.city, 80))
+        && (!('area' in data) || isValidOptionalString(data.area, 200))
+        && data.status in ['ACTIVE', 'SUSPENDED', 'DEACTIVATED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProvider(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'profilePictureUrl', 'city', 'serviceArea',
+          'categories', 'skillsAndExperience', 'shortDescription', 'yearsOfExperience',
+          'serviceCharges', 'availableDays', 'availableHours', 'verificationStatus',
+          'accountStatus', 'completedJobsCount', 'averageRating', 'reviewsCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'fullName', 'profilePictureUrl', 'city', 'serviceArea',
+          'categories', 'skillsAndExperience', 'shortDescription', 'yearsOfExperience',
+          'serviceCharges', 'availableDays', 'availableHours', 'verificationStatus',
+          'accountStatus', 'completedJobsCount', 'averageRating', 'reviewsCount',
+          'lastCompletedBookingId', 'lastReviewedBookingId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidString(data.fullName, 2, 100)
+        && isValidAvatarRef(data.profilePictureUrl)
+        && isValidString(data.city, 2, 80)
+        && isValidString(data.serviceArea, 2, 250)
+        && isValidCategoriesList(data.categories)
+        && isValidString(data.skillsAndExperience, 5, 1500)
+        && isValidString(data.shortDescription, 10, 1000)
+        && (data.yearsOfExperience is int || data.yearsOfExperience is float)
+        && data.yearsOfExperience >= 0 && data.yearsOfExperience <= 70
+        && isValidString(data.serviceCharges, 2, 200)
+        && isValidWorkingDaysList(data.availableDays)
+        && isValidString(data.availableHours, 2, 120)
+        && data.verificationStatus in ['PENDING_VERIFICATION', 'APPROVED', 'REJECTED']
+        && data.accountStatus in ['ACTIVE', 'SUSPENDED', 'DEACTIVATED']
+        && (data.completedJobsCount is int || data.completedJobsCount is float)
+        && data.completedJobsCount >= 0
+        && (data.averageRating is int || data.averageRating is float)
+        && data.averageRating >= 0 && data.averageRating <= 5
+        && (data.reviewsCount is int || data.reviewsCount is float)
+        && data.reviewsCount >= 0
+        && (!('lastCompletedBookingId' in data) || isValidOptionalString(data.lastCompletedBookingId, 128))
+        && (!('lastReviewedBookingId' in data) || isValidOptionalString(data.lastReviewedBookingId, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProviderPrivate(data) {
+      return data.keys().hasAll(['userId', 'email', 'mobileNumber', 'cnicNumber', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'email', 'mobileNumber', 'cnicNumber',
+          'rejectionReason', 'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidString(data.email, 5, 150)
+        && isValidString(data.mobileNumber, 10, 20)
+        && isValidString(data.cnicNumber, 15, 15)
+        && data.cnicNumber.matches('^[0-9]{5}-[0-9]{7}-[0-9]$')
+        && (!('rejectionReason' in data) || isValidOptionalString(data.rejectionReason, 500))
+        && (!('reviewedBy' in data) || isValidOptionalString(data.reviewedBy, 128))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 5, 150)
+        && isValidString(data.fullName, 2, 100)
+        && data.role in ['owner', 'admin']
+        && data.status in ['ACTIVE', 'SUSPENDED']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'description', 'iconName', 'isActive', 'displayOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'iconName', 'isActive', 'displayOrder', 'createdAt', 'updatedAt'])
+        && isValidString(data.name, 2, 80)
+        && isValidOptionalString(data.description, 300)
+        && isValidString(data.iconName, 1, 50)
+        && data.isActive is bool
+        && (data.displayOrder is int || data.displayOrder is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingCode', 'customerId', 'providerId', 'customerName', 'providerName',
+          'categoryId', 'categoryName', 'city', 'areaAddress', 'workDescription',
+          'additionalInstructions', 'pictureUrls', 'durationType', 'durationDetails',
+          'status', 'paymentMethod', 'paymentStatus', 'agreedAmountPkr',
+          'agreedDuration', 'activeQuotationId', 'hasReview', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingCode', 'customerId', 'providerId', 'customerName', 'providerName',
+          'categoryId', 'categoryName', 'city', 'areaAddress', 'workDescription',
+          'additionalInstructions', 'pictureUrls', 'durationType', 'durationDetails',
+          'status', 'declineReason', 'paymentMethod', 'paymentStatus', 'agreedAmountPkr',
+          'agreedDuration', 'activeQuotationId', 'hasReview', 'createdAt', 'updatedAt', 'completedAt'
+        ])
+        && isValidString(data.bookingCode, 4, 32)
+        && isValidId(data.customerId)
+        && isValidId(data.providerId)
+        && data.customerId != data.providerId
+        && isValidString(data.customerName, 2, 100)
+        && isValidString(data.providerName, 2, 100)
+        && isValidString(data.categoryId, 1, 128)
+        && isValidString(data.categoryName, 2, 80)
+        && isValidString(data.city, 2, 80)
+        && isValidString(data.areaAddress, 4, 300)
+        && isValidString(data.workDescription, 10, 2000)
+        && isValidOptionalString(data.additionalInstructions, 1000)
+        && isValidPictureRefsList(data.pictureUrls)
+        && data.durationType in ['Hours', 'One Day', 'Two Days', 'Three or More Days', 'Custom']
+        && isValidString(data.durationDetails, 1, 200)
+        && data.status in [
+          'Pending Provider Response', 'Declined', 'Quotation Sent', 'Quotation Rejected',
+          'Confirmed', 'In Progress', 'Completed', 'Cancelled'
+        ]
+        && (!('declineReason' in data) || isValidOptionalString(data.declineReason, 500))
+        && data.paymentMethod == 'Cash on Completion'
+        && data.paymentStatus == 'Pending Cash Settlement'
+        && (data.agreedAmountPkr is int || data.agreedAmountPkr is float)
+        && data.agreedAmountPkr >= 0
+        && isValidOptionalString(data.agreedDuration, 200)
+        && isValidOptionalString(data.activeQuotationId, 128)
+        && data.hasReview is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidBookingContact(data) {
+      return data.keys().hasAll(['userId', 'bookingId', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'bookingId', 'phone', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.bookingId)
+        && isValidString(data.phone, 10, 20)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll([
+          'bookingId', 'customerId', 'providerId', 'amountPkr', 'currency',
+          'estimatedDuration', 'workScope', 'additionalNotes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingId', 'customerId', 'providerId', 'amountPkr', 'currency',
+          'estimatedDuration', 'workScope', 'additionalNotes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.bookingId)
+        && isValidId(data.customerId)
+        && isValidId(data.providerId)
+        && (data.amountPkr is int || data.amountPkr is float)
+        && data.amountPkr > 0 && data.amountPkr <= 100000000
+        && data.currency == 'PKR'
+        && isValidString(data.estimatedDuration, 2, 200)
+        && isValidString(data.workScope, 5, 1500)
+        && isValidOptionalString(data.additionalNotes, 1000)
+        && data.status in ['Sent', 'Accepted', 'Rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'bookingId', 'customerId', 'providerId', 'customerName', 'providerName',
+          'lastMessage', 'lastSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingId', 'customerId', 'providerId', 'customerName', 'providerName',
+          'lastMessage', 'lastSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.bookingId)
+        && isValidId(data.customerId)
+        && isValidId(data.providerId)
+        && isValidString(data.customerName, 2, 100)
+        && isValidString(data.providerName, 2, 100)
+        && isValidOptionalString(data.lastMessage, 500)
+        && isValidOptionalString(data.lastSenderId, 128)
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['bookingId', 'customerId', 'providerId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['bookingId', 'customerId', 'providerId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && isValidId(data.bookingId)
+        && isValidId(data.customerId)
+        && isValidId(data.providerId)
+        && isValidId(data.senderId)
+        && isValidString(data.senderName, 2, 100)
+        && data.senderRole in ['customer', 'provider']
+        && isValidString(data.text, 1, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'bookingId', 'customerId', 'customerName', 'providerId', 'categoryName',
+          'rating', 'comment', 'isHidden', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingId', 'customerId', 'customerName', 'providerId', 'categoryName',
+          'rating', 'comment', 'isHidden', 'moderationNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.bookingId)
+        && isValidId(data.customerId)
+        && isValidString(data.customerName, 2, 100)
+        && isValidId(data.providerId)
+        && isValidString(data.categoryName, 2, 80)
+        && (data.rating is int || data.rating is float)
+        && data.rating >= 1 && data.rating <= 5
+        && isValidString(data.comment, 3, 1500)
+        && data.isHidden is bool
+        && (!('moderationNote' in data) || isValidOptionalString(data.moderationNote, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actorId', 'actorEmail', 'actorRole', 'actionType', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorId', 'actorEmail', 'actorRole', 'actionType', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && isValidId(data.actorId)
+        && isValidString(data.actorEmail, 5, 150)
+        && data.actorRole in ['owner', 'admin']
+        && isValidString(data.actionType, 2, 60)
+        && isValidString(data.targetType, 2, 60)
+        && isValidString(data.targetId, 1, 128)
+        && isValidString(data.summary, 3, 500)
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================
+    // COLLECTIONS
+    // =========================================================
+
+    // 1. Users (PII isolated to owner or admin; role immutable by user)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isSelf(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isSelf(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role in ['customer', 'provider']
+        && incoming().status == 'ACTIVE'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSelf(userId)
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 2. Customers (Private PII: strictly owner or admin)
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && (isSelf(customerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId)
+        && isSelf(customerId)
+        && isValidCustomer(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'ACTIVE'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSelf(customerId)
+            && incoming().status == existing().status
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobileNumber', 'city', 'area', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 3. Providers (Public-safe profile; public can only read APPROVED + ACTIVE)
+    match /providers/{providerId} {
+      allow get: if isValidId(providerId) && (
+        (existing().verificationStatus == 'APPROVED' && existing().accountStatus == 'ACTIVE')
+        || isSelf(providerId)
+        || isAdmin()
+      );
+      allow list: if (resource.data.verificationStatus == 'APPROVED' && resource.data.accountStatus == 'ACTIVE') || isAdmin();
+      allow create: if isValidId(providerId)
+        && isSelf(providerId)
+        && isValidProvider(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().verificationStatus == 'PENDING_VERIFICATION'
+        && incoming().accountStatus == 'ACTIVE'
+        && incoming().completedJobsCount == 0
+        && incoming().averageRating == 0
+        && incoming().reviewsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(providerId)
+        && isValidProvider(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action A: Provider edits own profile fields (cannot touch verification, status, or metrics)
+          || (
+            isSelf(providerId)
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().completedJobsCount == existing().completedJobsCount
+            && incoming().averageRating == existing().averageRating
+            && incoming().reviewsCount == existing().reviewsCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'profilePictureUrl', 'city', 'serviceArea',
+              'categories', 'skillsAndExperience', 'shortDescription',
+              'yearsOfExperience', 'serviceCharges', 'availableDays',
+              'availableHours', 'updatedAt'
+            ])
+          )
+          // Action B: Atomic job completion increment (verified via getAfter on booking)
+          || (
+            isSelf(providerId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completedJobsCount', 'lastCompletedBookingId', 'updatedAt'])
+            && incoming().completedJobsCount == existing().completedJobsCount + 1
+            && 'lastCompletedBookingId' in incoming()
+            && isValidId(incoming().lastCompletedBookingId)
+            && (!('lastCompletedBookingId' in existing()) || incoming().lastCompletedBookingId != existing().lastCompletedBookingId)
+            && get(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.providerId == providerId
+            && get(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.status != 'Completed'
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.status == 'Completed'
+          )
+          // Action C: Atomic customer review rating update (verified via getAfter on new review & booking)
+          || (
+            isSignedIn()
+            && isActiveUser(request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['averageRating', 'reviewsCount', 'lastReviewedBookingId', 'updatedAt'])
+            && incoming().reviewsCount == existing().reviewsCount + 1
+            && incoming().averageRating >= 1 && incoming().averageRating <= 5
+            && 'lastReviewedBookingId' in incoming()
+            && isValidId(incoming().lastReviewedBookingId)
+            && (!('lastReviewedBookingId' in existing()) || incoming().lastReviewedBookingId != existing().lastReviewedBookingId)
+            && !exists(/databases/$(database)/documents/reviews/$(incoming().lastReviewedBookingId))
+            && get(/databases/$(database)/documents/bookings/$(incoming().lastReviewedBookingId)).data.status == 'Completed'
+            && get(/databases/$(database)/documents/bookings/$(incoming().lastReviewedBookingId)).data.hasReview == false
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().lastReviewedBookingId)).data.hasReview == true
+            && getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewedBookingId)).data.customerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewedBookingId)).data.providerId == providerId
+            && (incoming().averageRating * incoming().reviewsCount)
+                >= (existing().averageRating * existing().reviewsCount + getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewedBookingId)).data.rating - 0.15)
+            && (incoming().averageRating * incoming().reviewsCount)
+                <= (existing().averageRating * existing().reviewsCount + getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewedBookingId)).data.rating + 0.15)
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 4. Providers Private (CNIC, email, phone, rejection reason - strictly owner or admin)
+    match /providers_private/{providerId} {
+      allow get: if isValidId(providerId) && (isSelf(providerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(providerId)
+        && isSelf(providerId)
+        && isValidProviderPrivate(incoming())
+        && incoming().userId == request.auth.uid
+        && !('rejectionReason' in incoming())
+        && !('reviewedBy' in incoming())
+        && !('reviewedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(providerId)
+        && isValidProviderPrivate(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSelf(providerId)
+            && incoming().cnicNumber == existing().cnicNumber
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['mobileNumber', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 5. Admins (Only verified Project Owner can manage admins)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner() || isSelf(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isOwner()
+        && isValidAdmin(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(adminId)
+        && isOwner()
+        && isValidAdmin(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(adminId) && isOwner() && adminId != request.auth.uid;
+    }
+
+    // 6. Categories (Active categories public; full CRUD admin only)
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // 7. Bookings (Action-based status transitions & terminal state locking)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin()
+        || (isSignedIn() && (existing().customerId == request.auth.uid || existing().providerId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.customerId == request.auth.uid || resource.data.providerId == request.auth.uid)
+      );
+      allow create: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidBooking(incoming())
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'Pending Provider Response'
+        && incoming().agreedAmountPkr == 0
+        && incoming().agreedDuration == ''
+        && incoming().activeQuotationId == ''
+        && !('declineReason' in incoming())
+        && !('completedAt' in incoming())
+        && incoming().hasReview == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveUser(request.auth.uid)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'customer'
+        && get(/databases/$(database)/documents/providers/$(incoming().providerId)).data.verificationStatus == 'APPROVED'
+        && get(/databases/$(database)/documents/providers/$(incoming().providerId)).data.accountStatus == 'ACTIVE';
+
+      allow update: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidBooking(incoming())
+        && incoming().bookingCode == existing().bookingCode
+        && incoming().customerId == existing().customerId
+        && incoming().providerId == existing().providerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Customer cancels booking (before In Progress / Completed / Declined / Cancelled)
+          || (
+            existing().customerId == request.auth.uid
+            && existing().status in ['Pending Provider Response', 'Quotation Sent', 'Quotation Rejected', 'Confirmed']
+            && incoming().status == 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 2: Provider declines request
+          || (
+            existing().providerId == request.auth.uid
+            && isActiveUser(request.auth.uid)
+            && existing().status == 'Pending Provider Response'
+            && incoming().status == 'Declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'declineReason', 'updatedAt'])
+          )
+          // Action 3: Provider sends quotation
+          || (
+            existing().providerId == request.auth.uid
+            && isActiveUser(request.auth.uid)
+            && existing().status in ['Pending Provider Response', 'Quotation Rejected']
+            && incoming().status == 'Quotation Sent'
+            && isValidId(incoming().activeQuotationId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeQuotationId', 'updatedAt'])
+          )
+          // Action 4: Customer accepts quotation -> Confirmed (must match active quotation & update quotation atomically)
+          || (
+            existing().customerId == request.auth.uid
+            && isActiveUser(request.auth.uid)
+            && existing().status == 'Quotation Sent'
+            && isValidId(existing().activeQuotationId)
+            && incoming().status == 'Confirmed'
+            && get(/databases/$(database)/documents/quotations/$(existing().activeQuotationId)).data.status == 'Sent'
+            && getAfter(/databases/$(database)/documents/quotations/$(existing().activeQuotationId)).data.status == 'Accepted'
+            && incoming().agreedAmountPkr == get(/databases/$(database)/documents/quotations/$(existing().activeQuotationId)).data.amountPkr
+            && incoming().agreedDuration == get(/databases/$(database)/documents/quotations/$(existing().activeQuotationId)).data.estimatedDuration
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'agreedAmountPkr', 'agreedDuration', 'updatedAt'])
+          )
+          // Action 5: Customer rejects quotation
+          || (
+            existing().customerId == request.auth.uid
+            && isActiveUser(request.auth.uid)
+            && existing().status == 'Quotation Sent'
+            && isValidId(existing().activeQuotationId)
+            && incoming().status == 'Quotation Rejected'
+            && getAfter(/databases/$(database)/documents/quotations/$(existing().activeQuotationId)).data.status == 'Rejected'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 6: Provider marks In Progress
+          || (
+            existing().providerId == request.auth.uid
+            && isActiveUser(request.auth.uid)
+            && existing().status == 'Confirmed'
+            && incoming().status == 'In Progress'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 7: Provider marks Completed
+          || (
+            existing().providerId == request.auth.uid
+            && existing().status in ['Confirmed', 'In Progress']
+            && incoming().status == 'Completed'
+            && incoming().completedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt'])
+          )
+          // Action 8: Customer marks hasReview = true atomically when creating review
+          || (
+            existing().customerId == request.auth.uid
+            && existing().status == 'Completed'
+            && existing().hasReview == false
+            && incoming().hasReview == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hasReview', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/reviews/$(bookingId))
+          )
+        );
+      allow delete: if isAdmin();
+
+      // 7b. Isolated Booking Contacts (Phone revealed ONLY when status is Confirmed, In Progress, or Completed)
+      match /contacts/{contactRole} {
+        allow get: if isValidId(bookingId)
+          && contactRole in ['customer', 'provider']
+          && (
+            isAdmin()
+            || (isSignedIn() && existing().userId == request.auth.uid)
+            || (
+              isSignedIn()
+              && (
+                get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+                || get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == request.auth.uid
+              )
+              && get(/databases/$(database)/documents/bookings/$(bookingId)).data.status in ['Confirmed', 'In Progress', 'Completed']
+            )
+          );
+        allow list: if false;
+        allow create, update: if isValidId(bookingId)
+          && contactRole in ['customer', 'provider']
+          && isSignedIn()
+          && isValidBookingContact(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().bookingId == bookingId
+          && incoming().updatedAt == request.time
+          && (
+            (contactRole == 'customer' && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid)
+            || (contactRole == 'provider' && get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == request.auth.uid)
+          );
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 8. Quotations
+    match /quotations/{quotationId} {
+      allow get: if isValidId(quotationId) && (
+        isAdmin()
+        || (isSignedIn() && (existing().customerId == request.auth.uid || existing().providerId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.customerId == request.auth.uid || resource.data.providerId == request.auth.uid)
+      );
+      allow create: if isValidId(quotationId)
+        && isSignedIn()
+        && isActiveUser(request.auth.uid)
+        && isValidQuotation(incoming())
+        && incoming().providerId == request.auth.uid
+        && incoming().status == 'Sent'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerId == incoming().customerId
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status in ['Pending Provider Response', 'Quotation Rejected']
+        && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'Quotation Sent'
+        && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.activeQuotationId == quotationId;
+      allow update: if isValidId(quotationId)
+        && isSignedIn()
+        && isValidQuotation(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().customerId == existing().customerId
+        && incoming().providerId == existing().providerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().customerId == request.auth.uid
+            && isActiveUser(request.auth.uid)
+            && existing().status == 'Sent'
+            && incoming().status in ['Accepted', 'Rejected']
+            && getAfter(/databases/$(database)/documents/bookings/$(existing().bookingId)).data.status in ['Confirmed', 'Quotation Rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 9. Conversations & Messages (Strictly scoped to booking participants & admin)
+    match /conversations/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin()
+        || (isSignedIn() && (existing().customerId == request.auth.uid || existing().providerId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.customerId == request.auth.uid || resource.data.providerId == request.auth.uid)
+      );
+      allow create: if isValidId(bookingId)
+        && isSignedIn()
+        && isActiveUser(request.auth.uid)
+        && isValidConversation(incoming())
+        && incoming().bookingId == bookingId
+        && (incoming().customerId == request.auth.uid || incoming().providerId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == incoming().customerId
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == incoming().providerId;
+      allow update: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidConversation(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().customerId == existing().customerId
+        && incoming().providerId == existing().providerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isActiveUser(request.auth.uid)
+            && (existing().customerId == request.auth.uid || existing().providerId == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'lastMessageAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(bookingId) && isValidId(messageId) && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && (
+              get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+              || get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == request.auth.uid
+            )
+          )
+        );
+        allow list: if isAdmin() || (
+          isSignedIn()
+          && (resource.data.customerId == request.auth.uid || resource.data.providerId == request.auth.uid)
+        );
+        allow create: if isValidId(bookingId) && isValidId(messageId)
+          && isSignedIn()
+          && isActiveUser(request.auth.uid)
+          && isValidMessage(incoming())
+          && incoming().bookingId == bookingId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == incoming().customerId
+          && get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == incoming().providerId
+          && (
+            (incoming().senderRole == 'customer' && incoming().customerId == request.auth.uid)
+            || (incoming().senderRole == 'provider' && incoming().providerId == request.auth.uid)
+          );
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // 10. Reviews (One review per completed booking; doc ID == bookingId)
+    match /reviews/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        existing().isHidden == false
+        || (isSignedIn() && existing().customerId == request.auth.uid)
+        || isAdmin()
+      );
+      allow list: if resource.data.isHidden == false
+        || (isSignedIn() && resource.data.customerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidReview(incoming())
+        && incoming().bookingId == bookingId
+        && incoming().customerId == request.auth.uid
+        && incoming().isHidden == false
+        && !('moderationNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == incoming().providerId
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.status == 'Completed'
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.hasReview == false;
+      allow update: if isValidId(bookingId)
+        && isAdmin()
+        && isValidReview(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().customerId == existing().customerId
+        && incoming().providerId == existing().providerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // 11. Activity Logs (Immutable audit logs readable/creatable only by admins)
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidActivityLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "publicProviderAvatars": {
+      "$providerId": {
+        ".read": true,
+        ".write": "auth != null && (auth.uid === $providerId || (auth.token.email === 'desktopbadking@gmail.com' && auth.token.email_verified === true) || root.child('rtdbAdmins').child(auth.uid).val() === true)",
+        ".validate": "newData.hasChildren(['dataUrl', 'contentType', 'width', 'height', 'byteSize', 'updatedAt'])",
+        "dataUrl": {
+          ".validate": "newData.isString() && newData.val().length <= 150000 && newData.val().matches(/^data:image\\/(jpeg|webp);base64,[A-Za-z0-9+\\/=]+$/)"
+        },
+        "contentType": {
+          ".validate": "newData.isString() && (newData.val() === 'image/jpeg' || newData.val() === 'image/webp')"
+        },
+        "width": {
+          ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 512"
+        },
+        "height": {
+          ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 512"
+        },
+        "byteSize": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 110000"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "privateBookingImages": {
+      "$bookingId": {
+        ".read": "auth != null && (data.child('customerId').val() === auth.uid || data.child('providerId').val() === auth.uid || (auth.token.email === 'desktopbadking@gmail.com' && auth.token.email_verified === true) || root.child('rtdbAdmins').child(auth.uid).val() === true)",
+        ".write": "auth != null && ((!data.exists() && newData.child('customerId').val() === auth.uid) || (data.exists() && data.child('customerId').val() === auth.uid) || (auth.token.email === 'desktopbadking@gmail.com' && auth.token.email_verified === true) || root.child('rtdbAdmins').child(auth.uid).val() === true)",
+        ".validate": "newData.hasChildren(['bookingId', 'customerId', 'providerId', 'createdAt', 'items']) && newData.child('bookingId').val() === $bookingId && newData.child('customerId').val() !== newData.child('providerId').val()",
+        "bookingId": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+        },
+        "customerId": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+        },
+        "providerId": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "items": {
+          "$idx": {
+            ".validate": "($idx === '0' || $idx === '1' || $idx === '2' || $idx === '3' || $idx === '4') && newData.hasChildren(['dataUrl', 'contentType', 'width', 'height', 'byteSize', 'uploadedAt'])",
+            "dataUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 220000 && newData.val().matches(/^data:image\\/(jpeg|webp);base64,[A-Za-z0-9+\\/=]+$/)"
+            },
+            "contentType": {
+              ".validate": "newData.isString() && (newData.val() === 'image/jpeg' || newData.val() === 'image/webp')"
+            },
+            "width": {
+              ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 1280"
+            },
+            "height": {
+              ".validate": "newData.isNumber() && newData.val() >= 16 && newData.val() <= 1280"
+            },
+            "byteSize": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 165000"
+            },
+            "uploadedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "rtdbAdmins": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (auth.token.email === 'desktopbadking@gmail.com' && auth.token.email_verified === true))",
+        ".write": "auth != null && auth.token.email === 'desktopbadking@gmail.com' && auth.token.email_verified === true",
+        ".validate": "newData.isBoolean()"
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "DASTAK — Home Service Management System",
+  "description": "Full-stack home services marketplace associated with Barani Institute Sahiwal, connecting customers across Pakistan with verified service providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

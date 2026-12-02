@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Core user account and role record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["customer", "provider", "admin"] },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "fullName", "email", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Private customer profile containing contact details",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "mobileNumber": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "city": { "type": "string", "maxLength": 80 },
+        "area": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "mobileNumber", "email", "status", "createdAt", "updatedAt"]
+    },
+    "Provider": {
+      "title": "Provider",
+      "description": "Public-facing service provider profile (non-sensitive fields only)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "profilePictureUrl": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "serviceArea": { "type": "string", "minLength": 2, "maxLength": 250 },
+        "categories": { "type": "array" },
+        "skillsAndExperience": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "shortDescription": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "yearsOfExperience": { "type": "number" },
+        "serviceCharges": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "availableDays": { "type": "array" },
+        "availableHours": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "APPROVED", "REJECTED"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+        "completedJobsCount": { "type": "number" },
+        "averageRating": { "type": "number" },
+        "reviewsCount": { "type": "number" },
+        "lastCompletedBookingId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "fullName", "profilePictureUrl", "city", "serviceArea",
+        "categories", "skillsAndExperience", "shortDescription", "yearsOfExperience",
+        "serviceCharges", "availableDays", "availableHours", "verificationStatus",
+        "accountStatus", "completedJobsCount", "averageRating", "reviewsCount",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ProviderPrivate": {
+      "title": "ProviderPrivate",
+      "description": "Isolated sensitive provider verification & contact info (CNIC, email, phone, rejection reason)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "mobileNumber": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "cnicNumber": { "type": "string", "minLength": 15, "maxLength": 15, "pattern": "^[0-9]{5}-[0-9]{7}-[0-9]$" },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "mobileNumber", "cnicNumber", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized administrator registry",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Home service category managed by administrators",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "iconName": { "type": "string", "maxLength": 50 },
+        "isActive": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "iconName", "isActive", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Service booking request and lifecycle record (without raw phone numbers)",
+      "type": "object",
+      "properties": {
+        "bookingCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "areaAddress": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "workDescription": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "additionalInstructions": { "type": "string", "maxLength": 1000 },
+        "pictureUrls": { "type": "array" },
+        "durationType": { "type": "string", "enum": ["Hours", "One Day", "Two Days", "Three or More Days", "Custom"] },
+        "durationDetails": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Provider Response",
+            "Declined",
+            "Quotation Sent",
+            "Quotation Rejected",
+            "Confirmed",
+            "In Progress",
+            "Completed",
+            "Cancelled"
+          ]
+        },
+        "declineReason": { "type": "string", "maxLength": 500 },
+        "paymentMethod": { "type": "string", "enum": ["Cash on Completion"] },
+        "paymentStatus": { "type": "string", "enum": ["Pending Cash Settlement"] },
+        "agreedAmountPkr": { "type": "number" },
+        "agreedDuration": { "type": "string", "maxLength": 200 },
+        "activeQuotationId": { "type": "string", "maxLength": 128 },
+        "hasReview": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingCode", "customerId", "providerId", "customerName", "providerName",
+        "categoryId", "categoryName", "city", "areaAddress", "workDescription",
+        "additionalInstructions", "pictureUrls", "durationType", "durationDetails",
+        "status", "paymentMethod", "paymentStatus", "agreedAmountPkr",
+        "agreedDuration", "activeQuotationId", "hasReview", "createdAt", "updatedAt"
+      ]
+    },
+    "BookingContact": {
+      "title": "BookingContact",
+      "description": "Isolated phone contact record revealed only after booking confirmation",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bookingId", "phone", "updatedAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Custom PKR quotation submitted by provider for a booking",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amountPkr": { "type": "number" },
+        "currency": { "type": "string", "enum": ["PKR"] },
+        "estimatedDuration": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "workScope": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "additionalNotes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Sent", "Accepted", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId", "customerId", "providerId", "amountPkr", "currency",
+        "estimatedDuration", "workScope", "additionalNotes", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Booking-scoped messaging thread metadata",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId", "customerId", "providerId", "customerName", "providerName",
+        "lastMessage", "lastSenderId", "lastMessageAt", "createdAt", "updatedAt"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual chat message inside a booking conversation",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["customer", "provider"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer rating and review for a completed booking",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 1500 },
+        "isHidden": { "type": "boolean" },
+        "moderationNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId", "customerId", "customerName", "providerId", "categoryName",
+        "rating", "comment", "isHidden", "createdAt", "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable administrative audit trail record",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 150 },
+        "actorRole": { "type": "string", "enum": ["owner", "admin"] },
+        "actionType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "actorRole", "actionType", "targetType", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Core user role and status records (PII isolated to owner or admin)"
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer profiles with private mobile and email"
+    },
+    "/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/Provider" },
+      "description": "Public service provider profiles (only APPROVED and ACTIVE are publicly readable)"
+    },
+    "/providers_private/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderPrivate" },
+      "description": "Sensitive provider CNIC, phone, email, and rejection details"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Authorized administrators managed solely by the project owner"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Service categories managed by administrators"
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Customer-provider service bookings"
+    },
+    "/bookings/{bookingId}/contacts/{contactRole}": {
+      "schema": { "$ref": "#/entities/BookingContact" },
+      "description": "Phone numbers isolated until booking reaches Confirmed status"
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Custom PKR quotations tied to bookings"
+    },
+    "/conversations/{bookingId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Booking-linked chat conversations"
+    },
+    "/conversations/{bookingId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Individual messages within a booking conversation"
+    },
+    "/reviews/{bookingId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "One review per completed booking (document ID equals bookingId)"
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable admin audit log entries"
+    }
+  }
+}
