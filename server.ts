@@ -1,15 +1,12 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { initializeApp as initializeAdminApp, getApps as getAdminApps, getApp as getAdminApp, cert } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 interface FirebaseWebConfig {
   projectId: string;
@@ -22,7 +19,6 @@ function loadFirebaseConfig(): FirebaseWebConfig | null {
   try {
     const candidatePaths = [
       path.resolve(process.cwd(), 'firebase-applet-config.json'),
-      path.resolve(__dirname, 'firebase-applet-config.json'),
     ];
     const configPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
     if (!configPath) return null;
@@ -607,34 +603,3 @@ export function createApiApp() {
   return app;
 }
 
-async function startServer() {
-  const app = createApiApp();
-  const isProd = process.env.NODE_ENV === 'production';
-
-  if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
-  }
-
-  const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`DASTAK server running on http://0.0.0.0:${port}`);
-  });
-}
-
-if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
-  startServer().catch((err) => {
-    console.error('Failed to start DASTAK server:', err);
-    process.exit(1);
-  });
-}
