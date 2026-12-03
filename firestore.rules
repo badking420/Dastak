@@ -31,11 +31,22 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isAuthorizedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'mirzaabubakarakram@gmail.com',
+          'desktopbadking@gmail.com'
+        ];
+    }
+
     function isAdmin() {
-      return isOwner()
-        || (isSignedIn()
-            && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'ACTIVE');
+      return isAuthorizedAdminEmail()
+        && (
+          isOwner()
+          || !exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'ACTIVE'
+        );
     }
 
     function isSelf(uid) {
