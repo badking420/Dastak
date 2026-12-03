@@ -179,7 +179,7 @@ async function requireFirebaseAuth(
   }
 }
 
-async function startServer() {
+export function createApiApp() {
   const app = express();
   app.use(express.json({ limit: '100kb' }));
 
@@ -563,6 +563,12 @@ async function startServer() {
     });
   });
 
+  // API-only Express app: Netlify Functions and the standalone Node server both use this.
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
@@ -586,7 +592,9 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start DASTAK server:', err);
-  process.exit(1);
-});
+if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+  startServer().catch((err) => {
+    console.error('Failed to start DASTAK server:', err);
+    process.exit(1);
+  });
+}
