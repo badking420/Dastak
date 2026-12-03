@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { initializeApp as initializeAdminApp, getApps as getAdminApps, getApp as getAdminApp } from 'firebase-admin/app';
+import { initializeApp as initializeAdminApp, getApps as getAdminApps, getApp as getAdminApp, cert } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
 dotenv.config();
@@ -20,8 +20,12 @@ interface FirebaseWebConfig {
 
 function loadFirebaseConfig(): FirebaseWebConfig | null {
   try {
-    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
-    if (!fs.existsSync(configPath)) return null;
+    const candidatePaths = [
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+      path.resolve(__dirname, 'firebase-applet-config.json'),
+    ];
+    const configPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
+    if (!configPath) return null;
     const raw = fs.readFileSync(configPath, 'utf-8');
     const parsed = JSON.parse(raw) as FirebaseWebConfig;
     if (!parsed.projectId || parsed.projectId === 'remixed-project-id') return null;
@@ -35,11 +39,47 @@ const firebaseConfig = loadFirebaseConfig();
 const projectId = firebaseConfig?.projectId ?? null;
 const firestoreDatabaseId = firebaseConfig?.firestoreDatabaseId || '(default)';
 
-const adminApp = projectId
-  ? getAdminApps().length > 0
-    ? getAdminApp()
-    : initializeAdminApp({ projectId })
-  : null;
+function initializeFirebaseAdmin() {
+  if (!projectId) return null;
+
+  try {
+    if (getAdminApps().length > 0) return getAdminApp();
+
+    // Netlify does not provide Google Application Default Credentials automatically.
+    // Configure FIREBASE_SERVICE_ACCOUNT_JSON in Netlify environment variables.
+    const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    if (serviceAccountJson) {
+      const serviceAccount = JSON.parse(serviceAccountJson) as {
+        project_id?: string;
+        client_email?: string;
+        private_key?: string;
+      };
+      if (
+        serviceAccount.project_id !== projectId ||
+        !serviceAccount.client_email ||
+        !serviceAccount.private_key
+      ) {
+        throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON does not match the configured Firebase project.');
+      }
+      return initializeAdminApp({
+        credential: cert({
+          projectId: serviceAccount.project_id,
+          clientEmail: serviceAccount.client_email,
+          privateKey: serviceAccount.private_key.replace(/\\\\n/g, '\\n'),
+        }),
+        projectId,
+      });
+    }
+
+    // Works on Google-hosted runtimes with Application Default Credentials.
+    return initializeAdminApp({ projectId });
+  } catch (error) {
+    console.error('[DASTAK Firebase Admin] Initialization failed:', error);
+    return null;
+  }
+}
+
+const adminApp = initializeFirebaseAdmin();
 
 const PROJECT_OWNER_EMAIL = 'desktopbadking@gmail.com';
 
