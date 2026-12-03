@@ -23,7 +23,7 @@ import {
   OperationType,
   reportFirestoreError,
 } from '../lib/firebase';
-import { PROJECT_OWNER_EMAIL } from '../lib/constants';
+import { ADMIN_EMAILS, PROJECT_OWNER_EMAIL } from '../lib/constants';
 import { uploadProviderAvatar } from '../lib/imageStorage';
 import { clampString, mapAuthError } from '../lib/validation';
 import type {
@@ -78,6 +78,7 @@ interface AuthContextValue {
   loginAdminWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
+  sendAdminResetPassword: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
 }
 
@@ -103,9 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadUserRecords = useCallback(
     async (user: User) => {
+      const normalizedEmail = user.email?.trim().toLowerCase() || '';
       const isVerifiedOwner =
-        Boolean(user.email) &&
-        user.email!.toLowerCase() === PROJECT_OWNER_EMAIL.toLowerCase() &&
+        normalizedEmail === PROJECT_OWNER_EMAIL.toLowerCase() && user.emailVerified;
+      const isVerifiedAllowlistedAdmin =
+        ADMIN_EMAILS.includes(normalizedEmail as (typeof ADMIN_EMAILS)[number]) &&
         user.emailVerified;
 
       let loadedAdmin: AdminDoc | null = null;
@@ -148,7 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const hasActiveAdmin =
-        isVerifiedOwner || Boolean(loadedAdmin && loadedAdmin.status === 'ACTIVE');
+        isVerifiedAllowlistedAdmin &&
+        (isVerifiedOwner || !loadedAdmin || loadedAdmin.status === 'ACTIVE');
 
       // Enforce suspended / deactivated accounts across active sessions
       if (
@@ -480,14 +484,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
         const user = cred.user;
 
-        const isVerifiedOwner =
-          Boolean(user.email) &&
-          user.email!.toLowerCase() === PROJECT_OWNER_EMAIL.toLowerCase() &&
+        const normalizedEmail = user.email?.trim().toLowerCase() || '';
+        const isVerifiedAllowlistedAdmin =
+          ADMIN_EMAILS.includes(normalizedEmail as (typeof ADMIN_EMAILS)[number]) &&
           user.emailVerified;
+
+        if (expectedRole === 'admin' && !isVerifiedAllowlistedAdmin) {
+          await signOut(auth);
+          throw new Error('Access denied: only the two approved administrator email accounts can access this portal.');
+        }
 
         const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
         const hasActiveAdmin =
-          isVerifiedOwner || (adminSnap?.exists() && adminSnap.data()?.status === 'ACTIVE');
+          isVerifiedAllowlistedAdmin &&
+          (!adminSnap?.exists() || adminSnap.data()?.status === 'ACTIVE');
 
         const userSnap = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
         const uData = userSnap?.exists() ? (userSnap.data() as UserDoc) : null;
@@ -545,14 +555,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cred = await signInWithPopup(auth, provider);
       const user = cred.user;
 
-      const isVerifiedOwner =
-        Boolean(user.email) &&
-        user.email!.toLowerCase() === PROJECT_OWNER_EMAIL.toLowerCase() &&
+      const normalizedEmail = user.email?.trim().toLowerCase() || '';
+      const isVerifiedAllowlistedAdmin =
+        ADMIN_EMAILS.includes(normalizedEmail as (typeof ADMIN_EMAILS)[number]) &&
         user.emailVerified;
 
       const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
       const isAuthorizedAdmin =
-        isVerifiedOwner || (adminSnap?.exists() && adminSnap.data()?.status === 'ACTIVE');
+        isVerifiedAllowlistedAdmin &&
+        (!adminSnap?.exists() || adminSnap.data()?.status === 'ACTIVE');
 
       if (!isAuthorizedAdmin) {
         await signOut(auth);
@@ -583,6 +594,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const sendAdminResetPassword = useCallback(async (email: string) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!ADMIN_EMAILS.includes(normalizedEmail as (typeof ADMIN_EMAILS)[number])) {
+      throw new Error('Password reset is available only for the two approved administrator email accounts.');
+    }
+    try {
+      await sendPasswordResetEmail(auth, normalizedEmail);
+    } catch (err) {
+      throw new Error(mapAuthError(err, 'sendResetPassword'));
+    }
+  }, []);
+
   const resendVerificationEmail = useCallback(async () => {
     if (!auth.currentUser) {
       throw new Error('You must be signed in to resend the verification email.');
@@ -596,7 +619,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       firebaseUser.emailVerified
   );
 
-  const isAdmin = Boolean(isOwner || (adminDoc && adminDoc.status === 'ACTIVE'));
+  const normalizedCurrentEmail = firebaseUser?.email?.trim().toLowerCase() || '';
+  const isAdmin = Boolean(
+    isOwner ||
+      (firebaseUser?.emailVerified &&
+        ADMIN_EMAILS.includes(normalizedCurrentEmail as (typeof ADMIN_EMAILS)[number]) &&
+        (!adminDoc || adminDoc.status === 'ACTIVE'))
+  );
 
   const activeRole: UserRole | null = isAdmin
     ? 'admin'
@@ -622,6 +651,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginAdminWithGoogle,
         logout,
         sendResetPassword,
+        sendAdminResetPassword,
         resendVerificationEmail,
       }}
     >
