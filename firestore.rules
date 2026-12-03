@@ -41,11 +41,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isOwner()
-        || (
-          isAuthorizedAdminEmail()
-          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'ACTIVE'
+      return isAuthorizedAdminEmail()
+        && (
+          isOwner()
+          || !exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'ACTIVE'
         );
     }
 
