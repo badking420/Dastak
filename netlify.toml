@@ -9,6 +9,9 @@
 [functions]
   node_bundler = "esbuild"
   included_files = ["firebase-applet-config.json"]
+  # Vite is a build-time tool, not part of the API runtime. Keep esbuild
+  # from bundling Vite's optional devtools dynamic import into the function.
+  external_node_modules = ["vite"]
 
 # API requests must reach the Express function before the SPA fallback.
 [[redirects]]
