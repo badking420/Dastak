@@ -151,8 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const hasActiveAdmin =
-        isVerifiedAllowlistedAdmin &&
-        (isVerifiedOwner || !loadedAdmin || loadedAdmin.status === 'ACTIVE');
+        isVerifiedOwner ||
+        (isVerifiedAllowlistedAdmin && Boolean(loadedAdmin && loadedAdmin.status === 'ACTIVE'));
 
       // Enforce suspended / deactivated accounts across active sessions
       if (
@@ -496,8 +496,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
         const hasActiveAdmin =
-          isVerifiedAllowlistedAdmin &&
-          (!adminSnap?.exists() || adminSnap.data()?.status === 'ACTIVE');
+          isVerifiedOwner ||
+          (isVerifiedAllowlistedAdmin &&
+            Boolean(adminSnap?.exists() && adminSnap.data()?.status === 'ACTIVE'));
 
         const userSnap = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
         const uData = userSnap?.exists() ? (userSnap.data() as UserDoc) : null;
@@ -562,8 +563,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
       const isAuthorizedAdmin =
-        isVerifiedAllowlistedAdmin &&
-        (!adminSnap?.exists() || adminSnap.data()?.status === 'ACTIVE');
+        isVerifiedOwner ||
+        (isVerifiedAllowlistedAdmin &&
+          Boolean(adminSnap?.exists() && adminSnap.data()?.status === 'ACTIVE'));
 
       if (!isAuthorizedAdmin) {
         await signOut(auth);
@@ -624,7 +626,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isOwner ||
       (firebaseUser?.emailVerified &&
         ADMIN_EMAILS.includes(normalizedCurrentEmail as (typeof ADMIN_EMAILS)[number]) &&
-        (!adminDoc || adminDoc.status === 'ACTIVE'))
+        adminDoc?.status === 'ACTIVE')
   );
 
   const activeRole: UserRole | null = isAdmin
