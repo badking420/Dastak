@@ -151,8 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const hasActiveAdmin =
-        isVerifiedOwner ||
-        (isVerifiedAllowlistedAdmin && Boolean(loadedAdmin && loadedAdmin.status === 'ACTIVE'));
+        isVerifiedAllowlistedAdmin &&
+        (!loadedAdmin || loadedAdmin.status === 'ACTIVE');
 
       // Enforce suspended / deactivated accounts across active sessions
       if (
@@ -498,9 +498,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
         const hasActiveAdmin =
-          isVerifiedOwner ||
-          (isVerifiedAllowlistedAdmin &&
-            Boolean(adminSnap?.exists() && adminSnap.data()?.status === 'ACTIVE'));
+          isVerifiedAllowlistedAdmin &&
+          (!adminSnap?.exists() || adminSnap.data()?.status === 'ACTIVE');
 
         const userSnap = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
         const uData = userSnap?.exists() ? (userSnap.data() as UserDoc) : null;
@@ -567,9 +566,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
       const isAuthorizedAdmin =
-        isVerifiedOwner ||
-        (isVerifiedAllowlistedAdmin &&
-          Boolean(adminSnap?.exists() && adminSnap.data()?.status === 'ACTIVE'));
+        isVerifiedAllowlistedAdmin &&
+        (!adminSnap?.exists() || adminSnap.data()?.status === 'ACTIVE');
 
       if (!isAuthorizedAdmin) {
         await signOut(auth);
@@ -630,7 +628,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isOwner ||
       (firebaseUser?.emailVerified &&
         ADMIN_EMAILS.includes(normalizedCurrentEmail as (typeof ADMIN_EMAILS)[number]) &&
-        adminDoc?.status === 'ACTIVE')
+        (!adminDoc || adminDoc.status === 'ACTIVE'))
   );
 
   const activeRole: UserRole | null = isAdmin
