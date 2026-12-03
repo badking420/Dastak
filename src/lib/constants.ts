@@ -2,6 +2,12 @@ import type { CategoryDoc, DurationType } from '../types/dastak';
 
 export const PROJECT_OWNER_EMAIL = 'desktopbadking@gmail.com';
 
+// Only these verified accounts may enter the DASTAK administrator portal.
+export const ADMIN_EMAILS = [
+  'mirzaabubakarakram@gmail.com',
+  'desktopbadking@gmail.com',
+] as const;
+
 export const DASTAK_LOGO_PATH = '/assets/aistudio/image_f527faf3.png';
 
 export const PAKISTAN_CITIES = [

@@ -1188,12 +1188,31 @@ export function ForgotPasswordPage() {
 }
 
 export function AdminLoginPage() {
-  const { loginWithEmail, loginAdminWithGoogle } = useAuth();
+  const { loginWithEmail, loginAdminWithGoogle, sendAdminResetPassword } = useAuth();
   const { navigate } = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setResetMessage('');
+    if (!isValidEmail(email)) {
+      setError('Pehle approved administrator email enter karein.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await sendAdminResetPassword(email);
+      setResetMessage('Agar ye approved admin account hai, password reset link us email par bhej diya gaya hai. Inbox aur Spam folder check karein.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Password reset email could not be sent.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1280,6 +1299,12 @@ export function AdminLoginPage() {
           </div>
         </div>
 
+        {resetMessage && (
+          <div className="mb-4 p-3 rounded-md bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+            {resetMessage}
+          </div>
+        )}
+
         <form onSubmit={handleEmailLogin} className="space-y-4">
           <div>
             <label
@@ -1316,6 +1341,16 @@ export function AdminLoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full h-10 px-3 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#0D274D]"
             />
+          </div>
+          <div className="text-right -mt-2">
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={submitting}
+              className="text-xs text-[#0D274D] font-medium hover:underline disabled:opacity-60 cursor-pointer"
+            >
+              Forgot Password?
+            </button>
           </div>
           <button
             type="submit"
