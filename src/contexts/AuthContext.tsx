@@ -485,6 +485,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const user = cred.user;
 
         const normalizedEmail = user.email?.trim().toLowerCase() || '';
+        const isVerifiedOwner =
+          normalizedEmail === PROJECT_OWNER_EMAIL.toLowerCase() && user.emailVerified;
         const isVerifiedAllowlistedAdmin =
           ADMIN_EMAILS.includes(normalizedEmail as (typeof ADMIN_EMAILS)[number]) &&
           user.emailVerified;
@@ -557,6 +559,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const user = cred.user;
 
       const normalizedEmail = user.email?.trim().toLowerCase() || '';
+      const isVerifiedOwner =
+        normalizedEmail === PROJECT_OWNER_EMAIL.toLowerCase() && user.emailVerified;
       const isVerifiedAllowlistedAdmin =
         ADMIN_EMAILS.includes(normalizedEmail as (typeof ADMIN_EMAILS)[number]) &&
         user.emailVerified;
